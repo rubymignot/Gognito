@@ -50,5 +50,8 @@ flowchart LR
 
 ## Conséquences
 
-- Paramètres Argon2id réduits possibles en mode test, jamais par défaut.
+- Paramètres Argon2id réduits possibles en mode test
+  (`COGNITO_LOCAL_FAST_HASH=on`), jamais par défaut. Le hachage garde
+  ses paramètres avec lui : un compte créé d'une façon se vérifie dans
+  l'autre.
 - La clé locale fait partie de l'état à sauvegarder avec la base.

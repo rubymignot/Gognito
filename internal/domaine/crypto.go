@@ -75,7 +75,9 @@ type ParamsArgon struct {
 }
 
 func ParamsArgonDefaut() ParamsArgon { return ParamsArgon{Temps: 3, MemoireKo: 64 * 1024, Threads: 4} }
-func ParamsArgonTest() ParamsArgon   { return ParamsArgon{Temps: 1, MemoireKo: 8 * 1024, Threads: 1} }
+
+// ParamsArgonTest : tests du dépôt, et COGNITO_LOCAL_FAST_HASH pour ceux d'une application.
+func ParamsArgonTest() ParamsArgon { return ParamsArgon{Temps: 1, MemoireKo: 8 * 1024, Threads: 1} }
 
 func HacherMotDePasse(alea Alea, p ParamsArgon, motDePasse string) (string, error) {
 	sel := make([]byte, 16)

@@ -26,6 +26,7 @@ type Config struct {
 	UIToken            string
 	DevCodes           bool
 	DevReset           bool
+	FastHash           bool   // Argon2id réduit, pour les suites de tests
 	Endpoint           string // base publique pour iss/JWKS
 	CORSOrigin         string
 	RateLimitPerMinute int // par opération et IP, 0 = désactivé
@@ -89,6 +90,9 @@ func DepuisEnv() (*Config, error) {
 		return nil, err
 	}
 	if c.DevReset, err = booleen("DEV_RESET", false); err != nil {
+		return nil, err
+	}
+	if c.FastHash, err = booleen("FAST_HASH", false); err != nil {
 		return nil, err
 	}
 	if v := env("RATE_LIMIT"); v != "" {

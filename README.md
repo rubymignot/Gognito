@@ -160,6 +160,7 @@ conséquent/destructif. Guide complet :
 | `LOG_LEVEL` | `info` | logs JSON sur stdout, sans secret ni jeton |
 | `KEY` | fichier `<db>.key` (0600) | clé AES-256 base64/hex des secrets au repos |
 | `RATE_LIMIT` | `600` | requêtes/minute par opération et IP, `0` désactive (charge locale) |
+| `FAST_HASH` | `off` | Argon2id réduit (1 passe, 8 Mo) : pour une suite de tests qui crée beaucoup de comptes, jamais ailleurs |
 
 ### Livraison des codes locaux (`COGNITO_LOCAL_CODE_DELIVERY`)
 

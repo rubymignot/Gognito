@@ -107,6 +107,10 @@ func run() error {
 		Stockage: base, Horloge: domaine.HorlogeSysteme{}, Alea: domaine.AleaSysteme{},
 		Chiffreur: chiffreur, Endpoint: cfg.Endpoint, MaxEchecsConnexion: 10,
 	}
+	if cfg.FastHash {
+		service.Argon = domaine.ParamsArgonTest()
+		logger.Warn("hachage rapide ACTIF : mots de passe peu protégés au repos, pour une suite de tests seulement")
+	}
 	// Reprise propre : un job d'import resté InProgress redevient Pending.
 	if err := service.ReprendreJobsImport(); err != nil {
 		logger.Warn("reprise des jobs d'import", "erreur", err)
