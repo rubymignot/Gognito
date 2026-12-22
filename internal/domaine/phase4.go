@@ -249,6 +249,10 @@ func (s *Service) migrerUtilisateur(pool *Pool, clientID, username, motDePasse, 
 
 // --- Fédération : liaison d'identités externes ---
 
+// StatutFedere : compte créé par une connexion fédérée, sans mot de passe
+// local. Un compte local relié à un fournisseur garde le sien.
+const StatutFedere = "EXTERNAL_PROVIDER"
+
 // UtilisateurParIdentite retrouve l'utilisateur lié à (provider, userId).
 func (s *Service) UtilisateurParIdentite(poolID, provider, userID string) (*Utilisateur, error) {
 	utilisateurs, err := s.Stockage.ListUtilisateurs(poolID)
@@ -295,6 +299,17 @@ func (s *Service) AdminLinkProviderForUser(poolID, username, provider, providerU
 	if err != nil {
 		return err
 	}
+	// Une identité ne se relie qu'une fois : les deux refus d'AWS.
+	relie, err := s.UtilisateurParIdentite(poolID, provider, providerUserID)
+	if err != nil {
+		return err
+	}
+	if relie != nil && relie.Sub == u.Sub {
+		return ErrInvalidParam("SourceUser is already linked to DestinationUser")
+	}
+	if relie != nil && relie.PasswordHash != "" {
+		return ErrInvalidParam("Invalid SourceUser: Cognito users with a username/password may not be passed in as a SourceUser, only as a DestinationUser")
+	}
 	typ := "OIDC"
 	if idp, err := s.DescribeIdentityProvider(poolID, provider); err == nil && idp != nil {
 		typ = idp.Type
@@ -325,6 +340,19 @@ func (s *Service) AdminDisableProviderForUser(poolID, username, provider, provid
 	return s.Stockage.PutUtilisateur(u)
 }
 
+// DelierIdentite retire une identité externe du compte auquel elle est
+// reliée, retrouvé par elle seule comme le fait AWS.
+func (s *Service) DelierIdentite(poolID, provider, providerUserID string) error {
+	u, err := s.UtilisateurParIdentite(poolID, provider, providerUserID)
+	if err != nil {
+		return err
+	}
+	if u == nil {
+		return ErrInvalidParam("Account isn't linked to anyone else, verify that the account has been linked")
+	}
+	return s.AdminDisableProviderForUser(poolID, u.Username, provider, providerUserID)
+}
+
 // EmetteurIdP : émetteur local de l'IdP simulé intégré.
 func (s *Service) EmetteurIdP(poolID, provider string) string {
 	return strings.TrimSuffix(s.Endpoint, "/") + "/idp/" + poolID + "/" + provider
@@ -333,7 +361,8 @@ func (s *Service) EmetteurIdP(poolID, provider string) string {
 // CreerOuLierFedera : connexion fédérée. Retrouve l'identité liée, sinon
 // lie à un compte existant de même email vérifié si le pool l'autorise
 // (details["linkByEmail"]="true" sur l'IdP), sinon crée le compte
-// fédéré confirmé (username ProviderName_userId, comme Cognito).
+// fédéré (username ProviderName_userId avec sa casse, statut
+// EXTERNAL_PROVIDER, comme Cognito).
 func (s *Service) CreerOuLierFedera(pool *Pool, idp *IdentityProvider, claims map[string]string) (*Utilisateur, error) {
 	userID := claims["sub"]
 	if userID == "" {
@@ -388,8 +417,8 @@ func (s *Service) CreerOuLierFedera(pool *Pool, idp *IdentityProvider, claims ma
 	}
 	attributs["sub"] = sub
 	maintenant := s.Horloge.Maintenant()
-	username := NormaliserUsername(idp.Name + "_" + userID)
-	u := &Utilisateur{Sub: sub, PoolID: pool.ID, Username: username, Status: "CONFIRMED",
+	username := idp.Name + "_" + userID
+	u := &Utilisateur{Sub: sub, PoolID: pool.ID, Username: username, Status: StatutFedere,
 		Enabled: true, Attributes: attributs, Identities: []IdentiteLiee{identite},
 		CreatedAt: maintenant, UpdatedAt: maintenant}
 	if err := s.Stockage.PutUtilisateur(u); err != nil {

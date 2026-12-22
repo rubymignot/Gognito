@@ -292,7 +292,7 @@ func TestFederationSimuleeEtLiaison(t *testing.T) {
 	_ = json.Unmarshal([]byte(page), &jetons)
 	claims := decoderClaims(t, jetons["id_token"].(string))
 	identities, _ := claims["identities"].([]any)
-	if len(identities) != 1 || claims["email"] != "fed@exemple.fr" {
+	if len(identities) != 1 || claims["email"] != "fed@exemple.fr" || claims["cognito:username"] != "GoogleSimule_g-1" {
 		t.Fatalf("claims fédérés : %v", claims)
 	}
 	// GetUser expose identities.
@@ -351,8 +351,99 @@ func TestFederationSimuleeEtLiaison(t *testing.T) {
 		t.Fatalf("ACS SAML %d %s", reponse.StatusCode, page)
 	}
 	statut, corps = env.appel(t, "ListUsers", map[string]any{"UserPoolId": poolID})
-	if statut != 200 || !strings.Contains(fmt.Sprint(corps), "samlsimule_saml-1") {
+	if statut != 200 || !strings.Contains(fmt.Sprint(corps), "SAMLSimule_saml-1") {
 		t.Fatalf("utilisateur SAML absent : %v", corps)
+	}
+}
+
+// TestComptesFederesCommeAWS : ce qu'une application lit et change par
+// l'administration quand elle relie ses comptes à un fournisseur externe.
+func TestComptesFederesCommeAWS(t *testing.T) {
+	for nom, ouvrir := range map[string]func() domaine.Stockage{
+		"mémoire": func() domaine.Stockage { return stockage.NouvelleMemoire() },
+		"sqlite": func() domaine.Stockage {
+			base, err := stockage.OuvrirSQLite(":memory:")
+			if err != nil {
+				t.Fatal(err)
+			}
+			return base
+		},
+	} {
+		t.Run(nom, func(t *testing.T) {
+			env := nouvelEnvironnement(t, ouvrir())
+			poolID, clientID, _ := creerPoolClient(t, env, "app-externe", false)
+			pool, err := env.service.DescribeUserPool(poolID)
+			if err != nil {
+				t.Fatal(err)
+			}
+			google := &domaine.IdentityProvider{PoolID: poolID, Name: "GoogleSimule", Type: "OIDC"}
+			if _, err := env.service.CreerOuLierFedera(pool, google, map[string]string{"sub": "aB-1", "email": "fed@exemple.fr"}); err != nil {
+				t.Fatal(err)
+			}
+			identities := func(corps map[string]any) string {
+				attributs, _ := corps["UserAttributes"].([]any)
+				for _, brut := range attributs {
+					if attribut, _ := brut.(map[string]any); attribut["Name"] == "identities" {
+						return attribut["Value"].(string)
+					}
+				}
+				return ""
+			}
+
+			// Le compte fédéré : son username garde la casse et se retrouve sans elle.
+			for _, username := range []string{"GoogleSimule_aB-1", "googlesimule_ab-1"} {
+				statut, corps := env.appel(t, "AdminGetUser", map[string]any{"UserPoolId": poolID, "Username": username})
+				if statut != 200 || corps["Username"] != "GoogleSimule_aB-1" || corps["UserStatus"] != "EXTERNAL_PROVIDER" ||
+					!strings.Contains(identities(corps), `"primary":true`) {
+					t.Fatalf("AdminGetUser %s %d %v", username, statut, corps)
+				}
+			}
+			statut, corps := env.appel(t, "ListUsers", map[string]any{"UserPoolId": poolID, "Filter": `cognito:user_status = "EXTERNAL_PROVIDER"`})
+			if comptes, _ := corps["Users"].([]any); statut != 200 || len(comptes) != 1 {
+				t.Fatalf("ListUsers des comptes fédérés %d %v", statut, corps)
+			}
+			statut, corps = env.appel(t, "ForgotPassword", map[string]any{"ClientId": clientID, "Username": "GoogleSimule_aB-1"})
+			verifierType(t, statut, corps, "NotAuthorizedException")
+
+			// Le compte local relié, puis délié au format d'AWS : l'identité externe seule.
+			creerUtilisateurPhase4(t, env, poolID, "local@exemple.fr", "Definitif1")
+			externe := map[string]any{"ProviderName": "GoogleSimule", "ProviderAttributeName": "Cognito_Subject", "ProviderAttributeValue": "g-2"}
+			relier := func(username string) (int, map[string]any) {
+				return env.appel(t, "AdminLinkProviderForUser", map[string]any{
+					"UserPoolId": poolID, "SourceUser": externe,
+					"DestinationUser": map[string]any{"ProviderName": "Cognito", "ProviderAttributeValue": username}})
+			}
+			if statut, corps = relier("local@exemple.fr"); statut != 200 {
+				t.Fatalf("AdminLinkProviderForUser %d %v", statut, corps)
+			}
+			creerUtilisateurPhase4(t, env, poolID, "autre@exemple.fr", "Definitif1")
+			for username, message := range map[string]string{
+				"local@exemple.fr": "SourceUser is already linked to DestinationUser",
+				"autre@exemple.fr": "Invalid SourceUser: Cognito users with a username/password may not be passed in as a SourceUser, only as a DestinationUser",
+			} {
+				statut, corps = relier(username)
+				verifierType(t, statut, corps, "InvalidParameterException")
+				if corps["message"] != message {
+					t.Fatalf("refus pour %s : %v", username, corps["message"])
+				}
+			}
+			_, corps = env.appel(t, "AdminGetUser", map[string]any{"UserPoolId": poolID, "Username": "local@exemple.fr"})
+			if corps["UserStatus"] != "CONFIRMED" || !strings.Contains(identities(corps), `"userId":"g-2"`) {
+				t.Fatalf("compte relié %v", corps)
+			}
+			delier := func() (int, map[string]any) {
+				return env.appel(t, "AdminDisableProviderForUser", map[string]any{"UserPoolId": poolID, "User": externe})
+			}
+			if statut, corps = delier(); statut != 200 {
+				t.Fatalf("AdminDisableProviderForUser %d %v", statut, corps)
+			}
+			_, corps = env.appel(t, "AdminGetUser", map[string]any{"UserPoolId": poolID, "Username": "local@exemple.fr"})
+			if identities(corps) != "" {
+				t.Fatalf("identité encore reliée %v", corps)
+			}
+			statut, corps = delier()
+			verifierType(t, statut, corps, "InvalidParameterException")
+		})
 	}
 }
 

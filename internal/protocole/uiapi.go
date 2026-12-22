@@ -215,6 +215,8 @@ func statutHumain(u *domaine.Utilisateur) string {
 		return "Mot de passe temporaire"
 	case "RESET_REQUIRED":
 		return "Réinitialisation requise"
+	case domaine.StatutFedere:
+		return "Compte externe"
 	}
 	return u.Status
 }

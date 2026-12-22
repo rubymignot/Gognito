@@ -426,6 +426,9 @@ func (s *Service) forgotPasswordInterne(clientID, secretHash, username string, v
 	if u.Status == "UNCONFIRMED" {
 		return nil, ErrInvalidParam("Cannot reset password for the user as there is no registered/verified email or phone_number")
 	}
+	if u.Status == StatutFedere {
+		return nil, ErrNotAuthorized("User password cannot be reset in the current state.")
+	}
 	return s.EmettreCode(u, "reset")
 }
 

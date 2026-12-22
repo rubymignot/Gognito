@@ -95,11 +95,14 @@ func (s *Serveur) executerPhase4(operation string, req map[string]any) (map[stri
 		return map[string]any{}, err
 	case "AdminDisableProviderForUser":
 		user, _ := req["User"].(map[string]any)
+		if externe := chaine(user, "ProviderName"); externe != "" && externe != "Cognito" {
+			// Format AWS : User est l'identité externe à délier.
+			return map[string]any{}, svc.DelierIdentite(poolID, externe, chaine(user, "ProviderAttributeValue"))
+		}
 		username := chaine(req, "Username")
 		if username == "" {
-			// Format AWS : User{ProviderName: Cognito, ProviderAttributeValue: username}
-			// + ProviderName/ProviderAttributeValue de l'identité à délier
-			// passés en extension locale Provider/ProviderUserId.
+			// Extension locale : User{ProviderName: Cognito, ProviderAttributeValue: username}
+			// + l'identité à délier dans Provider/ProviderUserId.
 			username = chaine(user, "ProviderAttributeValue")
 		}
 		provider := chaine(req, "ProviderName")

@@ -55,14 +55,17 @@ IdP OIDC intégré : `GET /idp/{pool}/{provider}/.well-known/openid-configuratio
 `POST /token`. Utilisateurs de test configurables dans
 `ProviderDetails.testUsers` (JSON `[{"sub":…,"email":…,"name":…}]`) ou
 saisis librement sur la page. Le login fédéré crée l'utilisateur
-Cognito (username `Provider_sub`, comme AWS) ou le lie à un compte
-existant si `ProviderDetails.linkByEmail = "true"` et email vérifié.
+Cognito (username `Provider_sub` avec sa casse, statut
+`EXTERNAL_PROVIDER`, comme AWS) ou le lie à un compte existant si
+`ProviderDetails.linkByEmail = "true"` et email vérifié.
 `AttributeMapping` mappe les claims vers les attributs. Le claim
-`identities` apparaît dans l'ID token et dans `GetUser`.
+`identities` apparaît dans l'ID token, et l'attribut du même nom dans
+`GetUser`, `AdminGetUser` et `ListUsers`.
 
 `AdminLinkProviderForUser` lie une identité externe à un utilisateur
 (conflit refusé si déjà liée ailleurs), `AdminDisableProviderForUser`
-la délie (extension locale acceptée : `Provider` + `ProviderUserId`).
+la délie, au format d'AWS (`User` = l'identité externe) ou avec
+l'extension locale `Username` + `Provider` + `ProviderUserId`.
 
 SAML simulé : `GET /saml/{pool}/{provider}/metadata` (XML local),
 `/sso` (page de saisie), `/acs` (réception). **L'assertion est un XML

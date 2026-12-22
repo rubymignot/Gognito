@@ -3,6 +3,7 @@ package stockage
 import (
 	"encoding/json"
 	"sort"
+	"strings"
 	"sync"
 
 	"github.com/nicolachoquet06250/Gognito/internal/domaine"
@@ -130,7 +131,7 @@ func (m *Memoire) GetUtilisateur(poolID, username string) (*domaine.Utilisateur,
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	for _, u := range m.utilisateurs {
-		if u.PoolID == poolID && u.Username == username {
+		if u.PoolID == poolID && strings.EqualFold(u.Username, username) {
 			return cloner(u), nil
 		}
 	}

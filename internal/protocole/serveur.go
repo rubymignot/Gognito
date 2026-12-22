@@ -392,6 +392,10 @@ func listeAttributs(u *domaine.Utilisateur) []map[string]string {
 	for _, nom := range noms {
 		sortie = append(sortie, map[string]string{"Name": nom, "Value": u.Attributes[nom]})
 	}
+	if len(u.Identities) > 0 {
+		brut, _ := json.Marshal(domaine.ClaimIdentities(u))
+		sortie = append(sortie, map[string]string{"Name": "identities", "Value": string(brut)})
+	}
 	return sortie
 }
 
@@ -538,18 +542,6 @@ func (s *Serveur) executer(operation string, req map[string]any) (map[string]any
 			"UserAttributes": listeAttributs(u),
 			"UserStatus":     u.Status,
 			"Enabled":        u.Enabled,
-		}
-		if len(u.Identities) > 0 {
-			ids := []map[string]any{}
-			for _, id := range u.Identities {
-				ids = append(ids, map[string]any{
-					"userId": id.UserID, "providerName": id.ProviderName,
-					"providerType": id.ProviderType, "issuer": id.Issuer,
-					"primary": id.Primary, "dateCreated": id.DateCreated.UnixMilli()})
-			}
-			brut, _ := json.Marshal(ids)
-			reponse["UserAttributes"] = append(listeAttributs(u),
-				map[string]string{"Name": "identities", "Value": string(brut)})
 		}
 		if liste, prefere := domaine.FacteursMFA(u); len(liste) > 0 {
 			reponse["UserMFASettingList"] = liste

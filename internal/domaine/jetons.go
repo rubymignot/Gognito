@@ -96,6 +96,19 @@ type OptionsJetons struct {
 	SubAccess   string // sub access explicite (client_credentials)
 }
 
+// ClaimIdentities : les identités externes d'un compte, telles que l'ID
+// token et l'attribut identities les donnent.
+func ClaimIdentities(u *Utilisateur) []map[string]any {
+	ids := make([]map[string]any, 0, len(u.Identities))
+	for _, id := range u.Identities {
+		ids = append(ids, map[string]any{
+			"userId": id.UserID, "providerName": id.ProviderName,
+			"providerType": id.ProviderType, "issuer": id.Issuer,
+			"primary": id.Primary, "dateCreated": id.DateCreated.UnixMilli()})
+	}
+	return ids
+}
+
 func (s *Service) EmettreJetons(u *Utilisateur, client *Client, avecRefresh bool) (*Jetons, error) {
 	return s.EmettreJetonsOptions(u, client, OptionsJetons{AvecRefresh: avecRefresh})
 }
@@ -134,14 +147,7 @@ func (s *Service) EmettreJetonsOptions(u *Utilisateur, client *Client, opts Opti
 		idClaims["cognito:groups"] = u.Groups
 	}
 	if len(u.Identities) > 0 {
-		ids := make([]map[string]any, 0, len(u.Identities))
-		for _, id := range u.Identities {
-			ids = append(ids, map[string]any{
-				"userId": id.UserID, "providerName": id.ProviderName,
-				"providerType": id.ProviderType, "issuer": id.Issuer,
-				"primary": id.Primary, "dateCreated": id.DateCreated.UnixMilli()})
-		}
-		idClaims["identities"] = ids
+		idClaims["identities"] = ClaimIdentities(u)
 	}
 	if opts.Nonce != "" {
 		idClaims["nonce"] = opts.Nonce

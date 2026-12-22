@@ -395,7 +395,7 @@ func (s *Serveur) uiExportSeed(w http.ResponseWriter, r *http.Request) {
 				if len(u.Groups) > 0 {
 					fmt.Fprintf(&b, "        groups: [%s]\n", strings.Join(u.Groups, ", "))
 				}
-				fmt.Fprintf(&b, "        confirmed: %t\n", u.Status == "CONFIRMED")
+				fmt.Fprintf(&b, "        confirmed: %t\n", u.Status == "CONFIRMED" || u.Status == domaine.StatutFedere)
 			}
 		}
 	}

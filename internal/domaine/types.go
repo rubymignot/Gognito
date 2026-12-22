@@ -114,7 +114,7 @@ type Utilisateur struct {
 	Sub           string            `json:"sub"`
 	PoolID        string            `json:"poolId"`
 	Username      string            `json:"username"`
-	Status        string            `json:"status"` // UNCONFIRMED | CONFIRMED | FORCE_CHANGE_PASSWORD | RESET_REQUIRED
+	Status        string            `json:"status"` // UNCONFIRMED | CONFIRMED | FORCE_CHANGE_PASSWORD | RESET_REQUIRED | EXTERNAL_PROVIDER
 	Enabled       bool              `json:"enabled"`
 	Attributes    map[string]string `json:"attributes"`
 	PasswordHash  string            `json:"passwordHash"`

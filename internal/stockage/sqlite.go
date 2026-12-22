@@ -27,6 +27,9 @@ var migrations = []string{
 	 CREATE TABLE IF NOT EXISTS cles (pool_id TEXT PRIMARY KEY, data TEXT NOT NULL);`,
 	`CREATE TABLE IF NOT EXISTS objets (kind TEXT NOT NULL, cle TEXT NOT NULL, pool_id TEXT NOT NULL, data TEXT NOT NULL, PRIMARY KEY (kind, cle));
 	 CREATE INDEX IF NOT EXISTS objets_pool ON objets(kind, pool_id);`,
+	// Un username se cherche sans tenir compte de la casse, celui d'un
+	// compte fédéré la garde (ProviderName_userId).
+	`CREATE INDEX IF NOT EXISTS utilisateurs_username ON utilisateurs(pool_id, username COLLATE NOCASE);`,
 }
 
 type SQLite struct {
@@ -156,7 +159,7 @@ func (s *SQLite) PutUtilisateur(u *domaine.Utilisateur) error {
 	return s.exec(`INSERT INTO utilisateurs(sub,pool_id,username,data) VALUES(?,?,?,?) ON CONFLICT(sub) DO UPDATE SET pool_id=excluded.pool_id,username=excluded.username,data=excluded.data`, u.Sub, u.PoolID, u.Username, encoder(u))
 }
 func (s *SQLite) GetUtilisateur(poolID, username string) (*domaine.Utilisateur, error) {
-	return lire[domaine.Utilisateur](s, `SELECT data FROM utilisateurs WHERE pool_id=? AND username=?`, poolID, username)
+	return lire[domaine.Utilisateur](s, `SELECT data FROM utilisateurs WHERE pool_id=? AND username=? COLLATE NOCASE`, poolID, username)
 }
 func (s *SQLite) GetUtilisateurParSub(sub string) (*domaine.Utilisateur, error) {
 	return lire[domaine.Utilisateur](s, `SELECT data FROM utilisateurs WHERE sub=?`, sub)
