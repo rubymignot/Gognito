@@ -1038,18 +1038,14 @@ func (s *Service) respondToAuthChallenge(clientID, challenge, session string, re
 		if !u.TOTPVerified || u.TOTPSecretEnc == "" {
 			return nil, ErrInvalidParam("User does not have a software token")
 		}
-		secret, err := s.Chiffreur.Dechiffrer(u.TOTPSecretEnc)
-		if err != nil {
-			return nil, err
-		}
-		if !VerifierTOTP(secret, reponses["SOFTWARE_TOKEN_MFA_CODE"], s.Horloge.Maintenant()) {
+		if err := s.consommerTOTP(u, reponses["SOFTWARE_TOKEN_MFA_CODE"]); err != nil {
 			sess.Attempts++
 			if sess.Attempts >= s.MaxTentativesCode {
 				_ = s.Stockage.DeleteSession(sess.Hash)
 				return nil, ErrLimitExceeded()
 			}
 			_ = s.Stockage.PutSession(sess)
-			return nil, ErrCodeMismatch()
+			return nil, err
 		}
 		_ = s.Stockage.DeleteSession(sess.Hash)
 		return s.emettreApresAuth(u, client, pool, reponses["DEVICE_KEY"])
@@ -1181,6 +1177,7 @@ func (s *Service) AssociateSoftwareToken(accessToken, session string) (string, s
 	}
 	u.TOTPSecretEnc = enc
 	u.TOTPVerified = false
+	u.TOTPDernierPas = 0
 	u.UpdatedAt = s.Horloge.Maintenant()
 	if err := s.Stockage.PutUtilisateur(u); err != nil {
 		return "", "", err
@@ -1209,12 +1206,12 @@ func (s *Service) VerifySoftwareToken(accessToken, session, code string) (string
 	if u.TOTPSecretEnc == "" {
 		return "", Err("EnableSoftwareTokenMFAException", "No software token associated")
 	}
-	secret, err := s.Chiffreur.Dechiffrer(u.TOTPSecretEnc)
-	if err != nil {
+	if err := s.consommerTOTP(u, code); err != nil {
+		if _, refus := err.(*Erreur); refus {
+			// AWS ne distingue pas ici un code faux d'un code déjà servi.
+			return "", Err("EnableSoftwareTokenMFAException", "Code mismatch")
+		}
 		return "", err
-	}
-	if !VerifierTOTP(secret, code, s.Horloge.Maintenant()) {
-		return "", ErrCodeMismatch()
 	}
 	u.TOTPVerified = true
 	u.UpdatedAt = s.Horloge.Maintenant()

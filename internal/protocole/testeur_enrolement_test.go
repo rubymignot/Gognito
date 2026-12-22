@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"testing"
+	"time"
 
 	"github.com/nicolachoquet06250/Gognito/internal/domaine"
 	"github.com/nicolachoquet06250/Gognito/internal/stockage"
@@ -82,7 +83,7 @@ func TestTesteurEnrolementTOTP(t *testing.T) {
 	statut, corps = appelUI("/_ui/api/testeur/enrolement/valider", map[string]any{
 		"clientId": clientID, "email": "lea@exemple.fr",
 		"session": session, "code": faux})
-	if statut != 400 || corps["type"] != "CodeMismatchException" {
+	if statut != 400 || corps["type"] != "EnableSoftwareTokenMFAException" {
 		t.Fatalf("code faux : %d %v", statut, corps)
 	}
 	statut, corps = appelUI("/_ui/api/testeur/enrolement/valider", map[string]any{
@@ -98,6 +99,11 @@ func TestTesteurEnrolementTOTP(t *testing.T) {
 	statut, corps = connexion(clientID, "lea@exemple.fr")
 	if statut != 200 || corps["challenge"] != "SOFTWARE_TOKEN_MFA" {
 		t.Fatalf("reconnexion : %d %v, SOFTWARE_TOKEN_MFA attendu", statut, corps)
+	}
+	// Le code de l'enrôlement a déjà servi : il faut le suivant.
+	env.horloge.Avancer(30 * time.Second)
+	if code, err = domaine.CodeTOTP(secret, env.horloge.Maintenant()); err != nil {
+		t.Fatal(err)
 	}
 	statut, corps = appelUI("/_ui/api/testeur/challenge", map[string]any{
 		"clientId": clientID, "email": "lea@exemple.fr",

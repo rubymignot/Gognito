@@ -15,10 +15,13 @@ func TestTOTPVectorRFC6238(t *testing.T) {
 	if code != "287082" {
 		t.Fatalf("code = %s, attendu 287082", code)
 	}
-	if !VerifierTOTP(secret, "287082", time.Unix(59, 0)) {
-		t.Fatal("vérification fenêtre centrale échouée")
+	if pas, juste := VerifierTOTP(secret, "287082", time.Unix(59, 0)); !juste || pas != 1 {
+		t.Fatalf("vérification fenêtre centrale échouée : pas %d", pas)
 	}
-	if VerifierTOTP(secret, "000000", time.Unix(59, 0)) && code != "000000" {
+	if pas, juste := VerifierTOTP(secret, "287082", time.Unix(89, 0)); !juste || pas != 1 {
+		t.Fatalf("le code du pas précédent garde son pas, reçu %d", pas)
+	}
+	if _, juste := VerifierTOTP(secret, "000000", time.Unix(59, 0)); juste {
 		t.Fatal("mauvais code accepté")
 	}
 }

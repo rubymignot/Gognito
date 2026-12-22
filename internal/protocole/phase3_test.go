@@ -18,6 +18,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	"golang.org/x/crypto/hkdf"
 
@@ -291,6 +292,7 @@ func TestSMSMFAEtChoixFacteur(t *testing.T) {
 	if statut != 200 || corps["ChallengeName"] != "SOFTWARE_TOKEN_MFA" {
 		t.Fatalf("choix TOTP : %d %v", statut, corps)
 	}
+	env.horloge.Avancer(30 * time.Second)
 	codeTOTP, _ = domaine.CodeTOTP(secret, env.horloge.Maintenant())
 	statut, corps = env.appel(t, "RespondToAuthChallenge", map[string]any{
 		"ClientId": clientID, "ChallengeName": "SOFTWARE_TOKEN_MFA", "Session": corps["Session"],

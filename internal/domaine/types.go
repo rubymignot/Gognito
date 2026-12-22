@@ -26,6 +26,9 @@ var (
 	ErrCodeMismatch  = func() *Erreur {
 		return Err("CodeMismatchException", "Invalid verification code provided, please try again.")
 	}
+	ErrTOTPDejaServi = func() *Erreur {
+		return Err("ExpiredCodeException", "Your software token has already been used once.")
+	}
 	ErrExpiredCode = func() *Erreur {
 		return Err("ExpiredCodeException", "Invalid code provided, please request a code again.")
 	}
@@ -123,8 +126,10 @@ type Utilisateur struct {
 	TOTPVerified  bool              `json:"totpVerified,omitempty"`
 	TOTPEnabled   bool              `json:"totpEnabled,omitempty"`
 	TOTPPreferred bool              `json:"totpPreferred,omitempty"`
-	SMSEnabled    bool              `json:"smsEnabled,omitempty"`
-	SMSPreferred  bool              `json:"smsPreferred,omitempty"`
+	// Pas de 30 s du dernier code TOTP accepté : un code ne sert qu'une fois.
+	TOTPDernierPas int64 `json:"totpDernierPas,omitempty"`
+	SMSEnabled     bool  `json:"smsEnabled,omitempty"`
+	SMSPreferred   bool  `json:"smsPreferred,omitempty"`
 	// SRP : sel et verifier chiffrés au repos (ADR-0012), jamais en clair.
 	SRPSaltEnc                 string    `json:"srpSaltEnc,omitempty"`
 	SRPVerifierEnc             string    `json:"srpVerifierEnc,omitempty"`

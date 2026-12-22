@@ -395,6 +395,70 @@ func TestEnrolementTOTP(t *testing.T) {
 	verifierType(t, statut, corps, "NotAuthorizedException")
 }
 
+// TestCodeTOTPUsageUnique : AWS refuse un code qui a déjà servi, à la
+// connexion comme juste après l'activation.
+func TestCodeTOTPUsageUnique(t *testing.T) {
+	env := nouvelEnvironnement(t, stockage.NouvelleMemoire())
+	secret := ""
+	code := func() string {
+		c, err := domaine.CodeTOTP(secret, env.horloge.Maintenant())
+		if err != nil {
+			t.Fatal(err)
+		}
+		return c
+	}
+	motDePasse := func() (int, map[string]any) {
+		return env.appel(t, "InitiateAuth", map[string]any{
+			"ClientId": "client-test", "AuthFlow": "USER_PASSWORD_AUTH",
+			"AuthParameters": map[string]string{"USERNAME": "marie@exemple.fr", "PASSWORD": "Maker!2026", "SECRET_HASH": secretHash("marie@exemple.fr")},
+		})
+	}
+	repondre := func(session any, c string) (int, map[string]any) {
+		return env.appel(t, "RespondToAuthChallenge", map[string]any{
+			"ClientId": "client-test", "ChallengeName": "SOFTWARE_TOKEN_MFA", "Session": session,
+			"ChallengeResponses": map[string]string{"USERNAME": "marie@exemple.fr", "SOFTWARE_TOKEN_MFA_CODE": c, "SECRET_HASH": secretHash("marie@exemple.fr")},
+		})
+	}
+	_, corps := motDePasse()
+	access := corps["AuthenticationResult"].(map[string]any)["AccessToken"].(string)
+	_, corps = env.appel(t, "AssociateSoftwareToken", map[string]any{"AccessToken": access})
+	secret = corps["SecretCode"].(string)
+	faux := "000000"
+	if code() == faux {
+		faux = "111111"
+	}
+	statut, corps := env.appel(t, "VerifySoftwareToken", map[string]any{"AccessToken": access, "UserCode": faux})
+	verifierType(t, statut, corps, "EnableSoftwareTokenMFAException")
+	activation := code()
+	statut, corps = env.appel(t, "VerifySoftwareToken", map[string]any{"AccessToken": access, "UserCode": activation})
+	if statut != 200 {
+		t.Fatalf("Verify = %d %v", statut, corps)
+	}
+	env.appel(t, "SetUserMFAPreference", map[string]any{
+		"AccessToken": access, "SoftwareTokenMfaSettings": map[string]any{"Enabled": true, "PreferredMfa": true}})
+
+	// Le code de l'activation ne connecte pas ; la session reste ouverte pour le suivant.
+	_, corps = motDePasse()
+	session := corps["Session"]
+	statut, corps = repondre(session, activation)
+	verifierType(t, statut, corps, "ExpiredCodeException")
+	env.horloge.Avancer(30 * time.Second)
+	suivant := code()
+	if statut, corps = repondre(session, suivant); statut != 200 {
+		t.Fatalf("code suivant = %d %v", statut, corps)
+	}
+	_, corps = motDePasse()
+	statut, corps = repondre(corps["Session"], suivant)
+	verifierType(t, statut, corps, "ExpiredCodeException")
+
+	// Une nouvelle application repart de zéro.
+	_, corps = env.appel(t, "AssociateSoftwareToken", map[string]any{"AccessToken": access})
+	secret = corps["SecretCode"].(string)
+	if statut, corps = env.appel(t, "VerifySoftwareToken", map[string]any{"AccessToken": access, "UserCode": code()}); statut != 200 {
+		t.Fatalf("Verify d'une nouvelle application = %d %v", statut, corps)
+	}
+}
+
 func TestSeedIdempotentEtSQLite(t *testing.T) {
 	chemin := filepath.Join(t.TempDir(), "gognito.db")
 	base, err := stockage.OuvrirSQLite(chemin)

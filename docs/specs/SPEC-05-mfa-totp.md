@@ -28,16 +28,16 @@ sequenceDiagram
   n'est actif qu'après vérification réussie.
 - **EX-05-2** — `VerifySoftwareToken` valide le code, marque le facteur
   comme vérifié, répond `Status: SUCCESS` ; code faux →
-  `CodeMismatchException` (ou `EnableSoftwareTokenMFAException` selon le
-  cas, figé par test contre le comportement AWS documenté).
+  `EnableSoftwareTokenMFAException` (« Code mismatch »), comme AWS.
 - **EX-05-3** — `SetUserMFAPreference` active/désactive le TOTP et le
   facteur préféré ; `GetUser` reflète l'état dans `UserMFASettingList`
   et `PreferredMfaSetting`.
 - **EX-05-4** — Connexion d'un utilisateur avec TOTP actif (ou MFA `ON`
   au niveau du pool) → challenge `SOFTWARE_TOKEN_MFA` + `Session` ;
   `RespondToAuthChallenge` avec `SOFTWARE_TOKEN_MFA_CODE` valide émet
-  les jetons ; code faux → `CodeMismatchException`, session consommée
-  ou limitée en tentatives (documenté par test).
+  les jetons ; code faux → `CodeMismatchException`, code déjà servi
+  (y compris celui de l'activation) → `ExpiredCodeException` ; la
+  session reste ouverte, limitée en tentatives.
 - **EX-05-5** — MFA `ON` au niveau du pool et utilisateur sans facteur
   enrôlé → challenge `MFA_SETUP` avec session permettant
   `AssociateSoftwareToken` (paramètre `Session`), comme le vrai

@@ -38,13 +38,32 @@ func CodeTOTP(secret string, instant time.Time) (string, error) {
 	return fmt.Sprintf("%06d", valeur%1_000_000), nil
 }
 
-// VerifierTOTP accepte une fenêtre de ±1 pas de 30 s.
-func VerifierTOTP(secret, code string, instant time.Time) bool {
+// VerifierTOTP accepte une fenêtre de ±1 pas de 30 s, et donne le pas du
+// code accepté.
+func VerifierTOTP(secret, code string, instant time.Time) (int64, bool) {
 	for _, delta := range []time.Duration{-30 * time.Second, 0, 30 * time.Second} {
 		attendu, err := CodeTOTP(secret, instant.Add(delta))
 		if err == nil && hmac.Equal([]byte(attendu), []byte(code)) {
-			return true
+			return instant.Add(delta).Unix() / 30, true
 		}
 	}
-	return false
+	return 0, false
+}
+
+// consommerTOTP vérifie un code et le note comme servi : AWS refuse de
+// reprendre un code, y compris celui qui vient d'activer le facteur.
+func (s *Service) consommerTOTP(u *Utilisateur, code string) error {
+	secret, err := s.Chiffreur.Dechiffrer(u.TOTPSecretEnc)
+	if err != nil {
+		return err
+	}
+	pas, juste := VerifierTOTP(secret, code, s.Horloge.Maintenant())
+	if !juste {
+		return ErrCodeMismatch()
+	}
+	if pas <= u.TOTPDernierPas {
+		return ErrTOTPDejaServi()
+	}
+	u.TOTPDernierPas = pas
+	return s.Stockage.PutUtilisateur(u)
 }

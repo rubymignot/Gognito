@@ -173,7 +173,8 @@ assert(
   reconnexion.nextStep.signInStep === 'CONFIRM_SIGN_IN_WITH_TOTP_CODE',
   `signIn avec MFA -> nextStep=${reconnexion.nextStep.signInStep}`,
 );
-const defi = await confirmSignIn({ challengeResponse: codeTOTP(secret) });
+// Un code ne sert qu'une fois, comme chez AWS : celui de l'enrôlement a servi, voici le suivant.
+const defi = await confirmSignIn({ challengeResponse: codeTOTP(secret, Date.now() + 30_000) });
 assert(defi.isSignedIn, 'confirmSignIn TOTP -> isSignedIn');
 const session2 = await fetchAuthSession();
 assert(session2.tokens?.accessToken, 'session après MFA : access token présent');
