@@ -36,7 +36,9 @@ en changeant uniquement l'endpoint.
   comme le vrai service.
 - **EX-01-6** — CORS : le vrai `cognito-idp` répond
   `Access-Control-Allow-Origin: *` ; le clone fait de même par défaut
-  (configurable), car les SDK navigateur en dépendent.
+  (configurable), car les SDK navigateur en dépendent. La pré-requête
+  (`OPTIONS` sur `/` et `/oauth2/*`) reprend les en-têtes demandés, et
+  `x-amzn-ErrorType` est exposé, comme sur le vrai service.
 - **EX-01-7** — Les requêtes signées SigV4 (API Admin, AWS CLI, SDK) sont
   acceptées ; en local, la signature n'est **pas** vérifiée par défaut
   (ADR-0009), mais l'en-tête `Authorization` ne doit jamais provoquer

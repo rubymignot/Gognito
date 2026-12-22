@@ -460,6 +460,50 @@ func TestOperationInconnueEtCORS(t *testing.T) {
 	reponse2.Body.Close()
 }
 
+// TestCORSNavigateur : ce qu'un navigateur demande avant l'appel d'un SDK.
+// Relevé sur le vrai service (cognito-idp.us-east-1.amazonaws.com) : il
+// reprend les en-têtes demandés et expose le type de l'erreur.
+func TestCORSNavigateur(t *testing.T) {
+	env := nouvelEnvironnement(t, stockage.NouvelleMemoire())
+	preRequete := func(chemin, enTetes string) *http.Response {
+		req, _ := http.NewRequest("OPTIONS", env.serveur.URL+chemin, nil)
+		req.Header.Set("Origin", "http://localhost:5173")
+		req.Header.Set("Access-Control-Request-Method", "POST")
+		req.Header.Set("Access-Control-Request-Headers", enTetes)
+		reponse, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		reponse.Body.Close()
+		return reponse
+	}
+	// En-têtes d'Amplify v6 : l'API sur /, l'échange du code sur /oauth2/token.
+	for chemin, enTetes := range map[string]string{
+		"/":             "cache-control,content-type,x-amz-target,x-amz-user-agent",
+		"/oauth2/token": "x-amz-user-agent",
+	} {
+		reponse := preRequete(chemin, enTetes)
+		if reponse.StatusCode != http.StatusNoContent || reponse.Header.Get("Access-Control-Allow-Headers") != enTetes {
+			t.Fatalf("pré-requête %s : %d, en-têtes acceptés %q", chemin, reponse.StatusCode, reponse.Header.Get("Access-Control-Allow-Headers"))
+		}
+	}
+	// Une page d'un autre site ne passe toujours pas par l'API de la console.
+	if reponse := preRequete("/_ui/api/pools", "content-type"); reponse.StatusCode == http.StatusNoContent {
+		t.Fatal("pré-requête acceptée sur l'API interne de la console")
+	}
+
+	req, _ := http.NewRequest("POST", env.serveur.URL+"/", strings.NewReader("{}"))
+	req.Header.Set("X-Amz-Target", "AWSCognitoIdentityProviderService.InitiateAuth")
+	reponse, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	reponse.Body.Close()
+	if reponse.Header.Get("x-amzn-ErrorType") == "" || !strings.Contains(reponse.Header.Get("Access-Control-Expose-Headers"), "x-amzn-ErrorType") {
+		t.Fatalf("type de l'erreur illisible depuis un navigateur : %v", reponse.Header)
+	}
+}
+
 func TestChangePasswordEtDeleteUser(t *testing.T) {
 	env := nouvelEnvironnement(t, stockage.NouvelleMemoire())
 	_, corps := env.appel(t, "InitiateAuth", map[string]any{

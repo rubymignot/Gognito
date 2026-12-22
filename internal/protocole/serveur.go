@@ -66,7 +66,10 @@ func (s *Serveur) Handler() http.Handler {
 	mux.HandleFunc("POST /{$}", s.dispatch)
 	// Dépôt CSV sur l'URL pré-signée simulée des jobs d'import (local).
 	mux.HandleFunc("PUT /_local/import-upload/", s.depotImport)
+	// Les adresses que le vrai Cognito ouvre aux navigateurs, et elles
+	// seules : l'API interne de la console garde le refus du navigateur.
 	mux.HandleFunc("OPTIONS /{$}", s.corsPreflight)
+	mux.HandleFunc("OPTIONS /oauth2/", s.corsPreflight)
 	// Phase 4 : Hosted UI / OAuth2 / IdP simulé / SAML simulé (POST).
 	mux.HandleFunc("POST /oauth2/token", s.postToken)
 	mux.HandleFunc("POST /oauth2/authorize", s.postAuthorizeConsent)
@@ -148,6 +151,7 @@ func (s *Serveur) avecCORS(suivant http.Handler) http.Handler {
 		w.Header().Set("Access-Control-Allow-Origin", origine)
 		w.Header().Set("Access-Control-Allow-Headers", "Content-Type, X-Amz-Target, Authorization, X-Amz-Date, X-Amz-Security-Token, X-Gognito-UI-Token, Mcp-Session-Id, MCP-Protocol-Version")
 		w.Header().Set("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
+		w.Header().Set("Access-Control-Expose-Headers", "x-amzn-RequestId, x-amzn-ErrorType, x-amzn-ErrorMessage, Date")
 		// Durcissement release : pages hébergées, console et API.
 		// Pas de CSP stricte : l'IHM Vue et les pages hébergées
 		// injectent des données en <script> inline.
@@ -158,7 +162,13 @@ func (s *Serveur) avecCORS(suivant http.Handler) http.Handler {
 	})
 }
 
+// corsPreflight répond comme le vrai Cognito : les en-têtes demandés sont
+// repris tels quels. Une liste fixe ne suffit pas, chaque SDK a les siens
+// (Amplify envoie cache-control et x-amz-user-agent à chaque appel).
 func (s *Serveur) corsPreflight(w http.ResponseWriter, r *http.Request) {
+	if demandes := r.Header.Get("Access-Control-Request-Headers"); demandes != "" {
+		w.Header().Set("Access-Control-Allow-Headers", demandes)
+	}
 	w.WriteHeader(http.StatusNoContent)
 }
 
