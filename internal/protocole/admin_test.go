@@ -392,6 +392,55 @@ func TestAdminUtilisateursCycleDeVie(t *testing.T) {
 	verifierType(t, statut, corps, "UserNotFoundException")
 }
 
+// TestSubCommeUsername : le sub d'un compte local vaut son username, comme
+// l'annonce la documentation AWS du paramètre Username.
+func TestSubCommeUsername(t *testing.T) {
+	env := nouvelEnvironnement(t, stockage.NouvelleMemoire())
+	poolID, clientID, _ := creerPoolClient(t, env, "par-sub", false)
+	autrePool, _, _ := creerPoolClient(t, env, "autre", false)
+	creerUtilisateurPhase4(t, env, poolID, "lea@exemple.fr", "Definitif1")
+	parSub := func(operation, pool, sub string, extra map[string]any) (int, map[string]any) {
+		corps := map[string]any{"UserPoolId": pool, "Username": sub}
+		for cle, valeur := range extra {
+			corps[cle] = valeur
+		}
+		return env.appel(t, operation, corps)
+	}
+	compte, err := env.service.AdminGetUser(poolID, "lea@exemple.fr")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	statut, corps := parSub("AdminGetUser", poolID, compte.Sub, nil)
+	if statut != 200 || corps["Username"] != "lea@exemple.fr" {
+		t.Fatalf("AdminGetUser par sub %d %v", statut, corps)
+	}
+	statut, corps = parSub("AdminSetUserPassword", poolID, compte.Sub, map[string]any{"Password": "Definitif2", "Permanent": true})
+	if statut != 200 {
+		t.Fatalf("AdminSetUserPassword par sub %d %v", statut, corps)
+	}
+	statut, corps = env.appel(t, "InitiateAuth", map[string]any{
+		"ClientId": clientID, "AuthFlow": "USER_PASSWORD_AUTH",
+		"AuthParameters": map[string]string{"USERNAME": compte.Sub, "PASSWORD": "Definitif2"}})
+	if statut != 200 {
+		t.Fatalf("connexion par sub %d %v", statut, corps)
+	}
+
+	// Un sub ne sort pas de son pool, et ne vaut rien pour un compte fédéré.
+	statut, corps = parSub("AdminGetUser", autrePool, compte.Sub, nil)
+	verifierType(t, statut, corps, "UserNotFoundException")
+	pool, err := env.service.DescribeUserPool(poolID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	federe, err := env.service.CreerOuLierFedera(pool, &domaine.IdentityProvider{PoolID: poolID, Name: "GoogleSimule", Type: "OIDC"}, map[string]string{"sub": "g-7"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	statut, corps = parSub("AdminGetUser", poolID, federe.Sub, nil)
+	verifierType(t, statut, corps, "UserNotFoundException")
+}
+
 func TestListUsersFiltresPagination(t *testing.T) {
 	env := nouvelEnvironnement(t, stockage.NouvelleMemoire())
 	poolID, _, _ := creerPoolClient(t, env, "liste", false)

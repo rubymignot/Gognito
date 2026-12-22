@@ -163,13 +163,22 @@ func (s *Service) AddCustomAttributes(poolID string, schemas []SchemaAttribut) (
 	return pool.CustomAttributes, nil
 }
 
-// resoudreIdentifiant : username exact, sinon alias email/téléphone si le
-// pool l'autorise (UsernameAttributes ou AliasAttributes).
+// resoudreIdentifiant : username exact, sinon sub d'un compte local, sinon
+// alias email/téléphone si le pool l'autorise (UsernameAttributes ou
+// AliasAttributes).
 func (s *Service) resoudreIdentifiant(pool *Pool, identifiant string) (*Utilisateur, error) {
 	identifiant = NormaliserUsername(identifiant)
 	u, err := s.Stockage.GetUtilisateur(pool.ID, identifiant)
 	if err != nil || u != nil {
 		return u, err
+	}
+	// AWS : « this value must be the sub of a local user ». Un compte venu
+	// d'un fournisseur externe n'a pas de mot de passe et ne se retrouve
+	// que par son username.
+	if u, err = s.Stockage.GetUtilisateurParSub(identifiant); err != nil {
+		return nil, err
+	} else if u != nil && u.PoolID == pool.ID && u.PasswordHash != "" {
+		return u, nil
 	}
 	alias := append(append([]string{}, pool.UsernameAttributes...), pool.AliasAttributes...)
 	if len(alias) == 0 {

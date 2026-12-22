@@ -22,6 +22,9 @@ pool doit être faisable localement, par les mêmes opérations signées
   `AdminEnableUser`, `AdminConfirmSignUp`, `AdminSetUserPassword`,
   `AdminResetUserPassword`, `ListUsers` (filtres `email = "…"`,
   pagination `Limit`/`PaginationToken`).
+- **EX-07-2 bis** — `Username` accepte le username, un alias activé sur
+  le pool, ou le `sub` d'un compte local (comme AWS) ; un compte fédéré
+  ne se retrouve que par son username.
 - **EX-07-3** — Un utilisateur désactivé ne peut plus se connecter ni
   rafraîchir ses jetons (`NotAuthorizedException` / `UserNotFoundException`
   selon le cas figé par test) ; ses données restent lisibles par l'admin.
